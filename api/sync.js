@@ -9,9 +9,9 @@
  * built-ins, because the project only has REDIS_URL (a redis:// or rediss://
  * connection string). No npm dependencies, no build step.
  *
- *   GET  /api/sync?code=<code>        -> { v, t, d }  or 404
- *   POST /api/sync?code=<code>        body { ts, base, d } -> { v, t, d }
- *                                     or 409 { error:'conflict', v, t, d }
+ *   GET  /api/sync with Authorization: Bearer <code> -> { v, t, d } or 404
+ *   POST /api/sync with Authorization: Bearer <code>, body { ts, base, d }
+ *        -> { v, t, d } or 409 { error:'conflict', v, t, d }
  */
 
 const net = require('net');
@@ -286,7 +286,7 @@ function send(res, status, body) {
   const text = JSON.stringify(body);
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.end(text);
 }
@@ -376,6 +376,8 @@ function publicError(code) {
 /* ---------- handler ---------- */
 
 module.exports = async function handler(req, res) {
+  // Set before every branch so every response, including errors, is uncacheable.
+  res.setHeader('Cache-Control', 'no-store');
   const method = String(req.method || 'GET').toUpperCase();
 
   if (method !== 'GET' && method !== 'POST') {
@@ -388,16 +390,18 @@ module.exports = async function handler(req, res) {
     return send(res, 403, { error: 'forbidden_origin', message: 'This endpoint only answers its own site.' });
   }
 
-  let url;
-  try {
-    url = new URL(req.url, 'http://localhost');
-  } catch (e) {
-    return send(res, 400, { error: 'bad_request', message: 'Malformed request.' });
+  const headers = req.headers || {};
+  const authorization = headers.authorization;
+  let code = '';
+  if (typeof authorization === 'string' && authorization.length) {
+    const match = /^Bearer ([A-Za-z0-9_-]{20,128})$/i.exec(authorization);
+    if (match) code = match[1];
+  } else {
+    const supplied = headers['x-sync-code'];
+    if (typeof supplied === 'string') code = supplied;
   }
-
-  const code = String(url.searchParams.get('code') || '').trim();
   if (!CODE_RE.test(code)) {
-    return send(res, 400, { error: 'bad_code', message: publicError('bad_code') });
+    return send(res, 401, { error: 'unauthorized', message: 'A valid sync code is required.' });
   }
 
   const dataKey = KEY_PREFIX + code;
