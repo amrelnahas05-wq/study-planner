@@ -3737,8 +3737,9 @@ function request(method,body){
   var timer=setTimeout(function(){if(ctrl)ctrl.abort()},12000);
   var opts={method:method,cache:'no-store',credentials:'same-origin',headers:{}};
   if(body!=null){opts.body=body;opts.headers['content-type']='application/json'}
+  opts.headers['authorization']='Bearer '+cfg.code;
   if(ctrl)opts.signal=ctrl.signal;
-  return fetch(API+'?code='+encodeURIComponent(cfg.code),opts).then(function(res){
+  return fetch(API,opts).then(function(res){
     return res.text().then(function(text){
       var json=null;
       try{json=JSON.parse(text)}catch(e){}
@@ -3790,12 +3791,12 @@ function send(attempt,keepalive){
   busy=true;
   setStatus('syncing');
   var body=JSON.stringify({ts:Math.max(num(cfg.ts),Date.now()),base:num(cfg.ver),d:collect()});
-  var opts={method:'POST',cache:'no-store',credentials:'same-origin',headers:{'content-type':'application/json'},body:body};
+  var opts={method:'POST',cache:'no-store',credentials:'same-origin',headers:{'content-type':'application/json','authorization':'Bearer '+cfg.code},body:body};
   var ctrl=null;
   if(keepalive&&body.length<55000){opts.keepalive=true}
   else{try{ctrl=new AbortController();opts.signal=ctrl.signal}catch(e){}}
   var timer=setTimeout(function(){if(ctrl)ctrl.abort()},12000);
-  return fetch(API+'?code='+encodeURIComponent(cfg.code),opts).then(function(res){
+  return fetch(API,opts).then(function(res){
     return res.text().then(function(text){
       var json=null;try{json=JSON.parse(text)}catch(e){}
       return {status:res.status,json:json};
